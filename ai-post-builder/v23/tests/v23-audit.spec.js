@@ -1,0 +1,6 @@
+// Security audit probe: hostile text that comes back from Claude.
+const {test,expect}=require('playwright/test');const fs=require('fs');const old=fs.readFileSync(__dirname+'/v17-regression.spec.js','utf8');
+const app=new Function('require','__dirname',old.slice(0,old.indexOf("\ntest(")).replace('const {test,expect}','const {expect}')+';return{boot,write}')(require,__dirname);
+test('hostile text from Claude stays plain text, and hidden characters are removed',async({page})=>{
+ await page.addInitScript(()=>{window.HACK=0;let v;Object.defineProperty(window,'claude',{configurable:true,get:()=>v,set:c=>{const u=c.use;v={use:async n=>{const r=await u(n);if(n==='sample'&&!r.bad){r.bad=1;const f=r.json,bad='<img src=x onerror="window.HACK=1">';r.json=async(...a)=>{const x=await f(...a);if(x?.posts?.[0]?.text)x.posts=x.posts.map(p=>({...p,text:'\u202e'+p.text+bad,angle:bad,photo:bad}));return x}}return r}}}})});
+ await app.boot(page);await page.waitForTimeout(300);await app.write(page);const s=await page.evaluate(()=>({hack:window.HACK,made:document.querySelectorAll('img[onerror]').length,shown:document.querySelector('#t0').value.includes('<img src=x'),hidden:document.querySelector('#t0').value.includes('\u202e')}));expect(s).toEqual({hack:0,made:0,shown:true,hidden:false})});
